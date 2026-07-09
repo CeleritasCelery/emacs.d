@@ -1405,26 +1405,6 @@ If ARG is zero, delete current line but exclude the trailing newline."
 
 (setq tab-always-indent 'complete)
 
-;;;; Copilot
-
-(defun $copilot-tab ()
-  (interactive)
-  (or (copilot-accept-completion)
-      (indent-for-tab-command)))
-
-(use-package copilot
-  :general
-  (:states '(insert) :keymaps 'copilot-mode-map
-   "C-c c" #'copilot-complete
-   "TAB" #'$copilot-tab
-   "<tab>" #'$copilot-tab)
-  (:keymaps 'copilot-completion-map
-   "M-n" #'copilot-accept-completion-by-line
-   "M-N" #'copilot-next-completion
-   "M-P" #'copilot-previous-completion)
-  :init
-  (setq copilot-clear-overlay-ignore-commands '(mwheel-scroll)))
-
 (setq company-frontends '(company-pseudo-tooltip-frontend company-echo-metadata-frontend))
 
 (use-package chatgpt-shell
@@ -1547,32 +1527,6 @@ If ARG is zero, delete current line but exclude the trailing newline."
   "xd" 'delete-trailing-whitespace)
 
 (setq-default indicate-empty-lines t)
-
-(defun $normalize-text (beg end)
-  "normalize characters used in Microsoft formatting"
-  (let* ((orig-text (buffer-substring beg end))
-         (normalized-text
-          (thread-last orig-text
-            (replace-regexp-in-string "–" "--")
-            (replace-regexp-in-string (rx (char "‘’")) "'")
-            (replace-regexp-in-string (rx (char "“”")) "\""))))
-    (unless (equal orig-text normalized-text)
-      (save-excursion
-        (goto-char beg)
-        (delete-region beg end)
-        (insert normalized-text)))))
-
-(defun $normalize-region (beg end)
-  "normalzie the last paste, or if region is selected, normalize
-that region."
-  (interactive "r")
-  (if (region-active-p)
-      (progn ($normalize-text beg end)
-             (deactivate-mark))
-    (apply #'$normalize-text (cl-sort (list (point) (mark t)) '<))))
-
-($leader-set-key
-  "xn" '$normalize-region)
 
 ($leader-set-key
   "xa" 'align
@@ -1733,15 +1687,6 @@ that region."
   ($leader-set-key
     "ii" 'symbol-overlay-put
     "ic" 'symbol-overlay-remove-all))
-
-(use-package quickrun
-  :general
-  (:definer 'leader
-   :keymaps '(python-mode-map sh-mode-map tcl-mode-map)
-   "r" 'quickrun
-   "R" 'quickrun-with-arg)
-  :custom
-  (quickrun-timeout-seconds 30))
 
 (use-package yasnippet
   :defer 3
@@ -2314,80 +2259,6 @@ This includes remote paths and enviroment variables."
   "fr" '$update-filename-relative
   "fg" '$update-filename-with-root)
 
-
-;; search up the directory stack looking for files that only differ from the
-;; current file by one directory. This is useful for mulitply instantiated files
-;; that use the same path with a different parent. For example
-
-;; foo/bar/baz.txt
-;; foo/bat/baz.txt
-;; foo/ban/baz.txt
-
-;; would all be considered similar files.
-
-(defun $switch-to-similar-file ()
-  "find a file of the same name with only one directory different"
-  (interactive)
-  (require 'f)
-  (if-let ((file (buffer-file-name))
-           (parts (f-split file))
-           (head (butlast parts 2))
-           (dir (car (last parts 2)))
-           (tail (last parts))
-           (other-files (or ($find-similar-file head dir tail)
-                            ($find-similar-file head dir
-                                                (list (concat "*" ($file-name-extension (car tail)))))))
-           (common-parent (f-common-parent (cons file other-files)))
-           (unique-file (completing-read "select other file: "
-                                         (mapcar (lambda (f)
-                                                   (string-remove-prefix common-parent f))
-                                                 other-files))))
-      (find-file (f-join common-parent unique-file))
-    (cond ((buffer-file-name) (user-error "No similar file found"))
-          (t (user-error "buffer not visitng a file")))))
-
-(defun $file-name-extension (file)
-  (when (string-match (rx "." (1+ nonl) eos) file)
-    (match-string 0 file)))
-
-(defun $find-similar-file (head dir tail)
-  "search up the directory path for paths that very by only one
-directory pointing to the same file name"
-  ;; anything above 5 depth is not worth searching becase we are out
-  ;; of the disk
-  (when (>= (length head) 5)
-    (let* ((parent (apply 'f-join head))
-           (child (apply 'f-join tail))
-           (rootp (file-exists-p (f-join parent ".git")))
-           (orig (car (file-expand-wildcards
-                       (f-join parent dir child))))
-           (paths (delete orig (file-expand-wildcards
-                                (f-join parent "*" child))))
-           (valid-paths (cl-remove-if (lambda (f) (file-equal-p f orig)) paths)))
-      (unless rootp
-        (or valid-paths
-            ($find-similar-file (butlast head) (car (last head)) (cons dir tail)))))))
-
-(defun $find-file-other-model ()
-  "find the same file in a different model in the same directory"
-  (interactive)
-  (let* ((file (buffer-file-name))
-         (root (magit-toplevel file))
-         (path (string-remove-prefix root file))
-         (workspace (f-parent root))
-         (models (file-expand-wildcards (concat workspace "/*/" path)))
-         (model (completing-read "Select Model: "
-                                 (mapcar (lambda (f)
-                                           (thread-last f
-                                             (string-remove-suffix (concat "/" path))
-                                             (string-remove-prefix (concat workspace "/") )))
-                                         models))))
-    (find-file (format "%s/%s/%s" workspace model path))))
-
-($leader-set-key
-  "fs" '$switch-to-similar-file
-  "fm" '$find-file-other-model)
-
 ;;;; dired
 
 (setq dired-no-confirm t
@@ -2512,16 +2383,6 @@ directory pointing to the same file name"
 (winner-mode)
 (add-hook 'ediff-after-quit-hook-internal 'winner-undo)
 
-(use-package vdiff
-  :general
-  (:definer 'leader
-   "fvf" 'vdiff-files
-   "fvb" 'vdiff-buffers)
-  (:keymaps 'vdiff-mode-map
-   "C-c" '(:keymap vdiff-mode-prefix-map :package vdiff))
-  :custom
-  (vdiff-diff-algorithm 'git-diff-patience))
-
 (use-package pdf-tools
   :init
   (pdf-loader-install))
@@ -2614,51 +2475,12 @@ directory pointing to the same file name"
 (with-eval-after-load 'with-editor
   (add-hook 'with-editor-mode-hook 'evil-insert-state))
 
-(defun $magit-status-in-dir (dir)
-  "limit magit status to directory"
-  (interactive "D")
-  (require 'magit)
-  (let* ((root (vc-git-root dir))
-         (dir (list (file-relative-name dir root)))
-         (magit-status-mode-hook
-          (cons (if (equal (car dir) "./")
-                    '$magit-clear-diff-args-if-not-dir-local
-                  (lambda () (setq-local magit-diff-section-file-args dir)))
-                magit-status-mode-hook)))
-    (magit-status-internal root)))
-
-(defun $magit-status-current-dir ()
-  "run magit in current dir"
-  (interactive)
-  ($magit-status-in-dir default-directory))
-
-(defun $magit-clear-diff-args-if-not-dir-local ()
-  (unless (assq 'magit-diff-section-file-args dir-local-variables-alist)
-    (setq-local magit-diff-section-file-args nil)))
-
-(advice-add 'magit-status :around
-            (defun $magit-remove-diff-args (fn &rest args)
-              (let ((magit-status-mode-hook (cons '$magit-clear-diff-args-if-not-dir-local
-                                                  magit-status-mode-hook)))
-                (apply fn args))))
-
 (add-hook 'magit-status-mode-hook
           (defun $disable-evil-surround ()
             (evil-surround-mode -1)))
 
 ($leader-set-key
-  "gd" '$magit-status-current-dir
   "gs" 'magit-status)
-(general-def
-  "C-c g" '$magit-status-current-dir)
-
-(defun $expand-org-mode-entry ()
-  "When opening an org-mode file, show the current entry and all
-headings that it is contained in."
-  (when (derived-mode-p 'org-mode)
-    (org-reveal '(4))))
-
-(add-hook 'magit-diff-visit-file-hook '$expand-org-mode-entry)
 
 (use-package browse-at-remote
   :init
@@ -2860,32 +2682,6 @@ _p_rev       _u_pper              _=_: upper/lower       _r_esolve
 
 (general-def shell-mode-map
   "C-c C-j" '$shell-directory-history)
-
-(defun $track-shell-directory (str)
-  "use the proc filesytem to get the current directory.
-  Works on remote shells as well if `shx' and `shx-cmd-set-pid' are used. The
-  remote shell will need to echo it's PID in the rc file in the form of `shx'
-  markup."
-  (if shell-dirtrack-mode
-      (when (string-match (rx bol "Directory: " (group (+ (any alnum "-_/.")))) str)
-        (let ((dir (match-string 1 str)))
-          (cd dir)
-          (unless (equal dir (car $dir-history))
-            (push dir $dir-history))))
-    (when (string-match-p comint-prompt-regexp str)
-      (when-let ((remote (or (file-remote-p default-directory) ""))
-                 (dir (-some->> (current-buffer)
-                        (get-buffer-process)
-                        (process-id)
-                        (format "/proc/%s/cwd")
-                        (concat remote)
-                        file-symlink-p))
-                 (full-dir (concat remote dir)))
-        (when (file-directory-p full-dir)
-          (cd full-dir)
-          (unless (equal dir (car $dir-history))
-            (push dir $dir-history))))))
-  str)
 
 (with-eval-after-load 'shell
   (modify-syntax-entry ?= "." shell-mode-syntax-table)
@@ -3427,46 +3223,6 @@ access"
 
 (use-package visual-fill-column)
 
-(defun $org-insert-header-priority (_arg &optional force)
-  (when (org-at-heading-p)
-    (let ((parent-priority (save-excursion (if force
-                                               (org-up-heading-safe)
-                                             (org-backward-heading-same-level 1))
-                                           (org-show-priority))))
-      (org-todo "TODO")
-      (cl-loop do (org-priority (if (string< (org-show-priority) parent-priority) 'up 'down))
-               until (equal parent-priority (org-show-priority))))))
-
-(advice-add 'org-insert-todo-heading :after '$org-insert-header-priority)
-
-(defhydra $org-navigate ()
-  "navigate through org headers"
-  ("J" org-next-visible-heading "next heading")
-  ("K" org-previous-visible-heading "prev heading")
-  ("j" org-forward-element "foward")
-  ("k" org-backward-element "back")
-  ("h" org-up-element "up")
-  ("l" org-down-element "down")
-  ("q" nil)
-  ("<tab>" org-cycle "cycle"))
-
-(defun $org-show-current-heading-tidily ()
-  "Show next entry, keeping other entries closed."
-  (interactive)
-  (if (save-excursion (end-of-line) (outline-invisible-p))
-      (progn (org-show-entry) (outline-show-children))
-    (outline-back-to-heading)
-    (unless (and (bolp) (org-at-heading-p))
-      (org-up-heading-safe)
-      (outline-hide-subtree)
-      (error "Boundary reached"))
-    (org-overview)
-    (org-reveal t)
-    (org-show-entry)
-    (outline-show-children)))
-(advice-add 'counsel-org-goto :after '$org-show-current-heading-tidily)
-
-
 (defun $org-archive-done-tasks ()
   "move tasks that are completed to the archive file."
   (interactive)
@@ -3483,8 +3239,7 @@ access"
 
 ($leader-local-set-key
   :keymaps 'org-mode-map
-  "a" '$org-archive-done-tasks
-  "h" '$org-show-current-heading-tidily)
+  "a" '$org-archive-done-tasks)
 
 (use-package hide-mode-line)
 
@@ -3641,20 +3396,8 @@ access"
               "* TODO [#C] %?\n" :clock-in t :clock-keep t)
              ("j" "Journal" entry (file org-default-journal-file)
               "* %<%a %b %e, %l:%M> -  %?")
-             ("d" "Daily Coding Problem" entry (file org-coding-problem-file)
-              "* TODO Problem #%($problem-number)\n%c%?")
              ("m" "Meeting" entry (file org-default-meeting-file)
               "* %?" :clock-in t :clock-resume t)))))
-
-(defun $problem-number ()
-  (with-current-buffer (find-file-noselect org-coding-problem-file)
-    (save-excursion
-      (goto-char (point-max))
-      (org-previous-visible-heading 1)
-      (if (re-search-forward (rx (+ digit)) (line-end-position) t)
-          (number-to-string
-           (1+ (string-to-number (match-string-no-properties 0))))
-        "0"))))
 
 ;;;; roam
 (unless ($dev-config-p)
@@ -3728,7 +3471,6 @@ work, so I copy links and paste them into chrome."
 
 (use-package jinx)
 (add-hook 'org-mode-hook 'jinx-mode)
-(add-hook 'with-editor-mode-hook 'jinx-mode)
 
 (add-hook 'org-mode-hook
           (defun $enable-company-spell ()
@@ -4089,11 +3831,6 @@ prompt in shell mode"
 ;; I use regular perl-mode for files that are considered read-only.
 (use-package perl-mode
   :ensure nil
-  :mode (rx "." (or "ip_info" "espflist" "udf" "hdl" "map") eos)
-  :general
-  (:definer 'leader
-   :keymaps 'perl-mode-map
-   "r" 'quickrun)
   :init
   (setq perl-indent-parens-as-block t
         perl-continued-brace-offset 0
@@ -4113,31 +3850,6 @@ prompt in shell mode"
    cperl-indent-parens-as-block t)
   :config
   (modify-syntax-entry ?: "." cperl-mode-syntax-table))
-
-(setq $string-interpolation-keywords
-      `((,(rx (not (in "\\")) (group-n 1 "$" (opt "{")) (group-n 2 (1+ (any alnum "_"))) (group-n 3 (opt "}")))
-         (1 (when (not (nth 4 (syntax-ppss)))
-              'default)
-            prepend)
-         (2 (when (not (nth 4 (syntax-ppss)))
-              font-lock-variable-name-face)
-            prepend)
-         (3 (when (not (nth 4 (syntax-ppss)))
-              'default)
-            prepend))))
-
-(font-lock-add-keywords 'perl-mode $string-interpolation-keywords)
-
-;; (use-package perltidy
-;;   :general
-;;   (:definer 'leader
-;;    :keymaps '(perl-mode-map
-;;               cperl-mode-map)
-;;    "f" '(:ignore t :wk "format")
-;;    "fr" 'perltidy-region
-;;    "ff" 'perltidy-dwim-safe
-;;    "fb" 'perltidy-buffer
-;;    "fs" 'perltidy-subroutine))
 
 ;;;; Python
 (setq python-prettify-symbols-alist '(("lambda" . ?λ)))
@@ -4337,16 +4049,6 @@ prompt in shell mode"
 (defun $tcl-fix-symbol-def ()
   (modify-syntax-entry ?$ "." tcl-mode-syntax-table)
   (modify-syntax-entry ?: "." tcl-mode-syntax-table))
-
-;; (when ($dev-config-p)
-;;   (use-package company-syntcl
-;;     :ensure
-;;     (:repo "https://github.com/tjhinckl/company-syntcl.git"
-;;      :files ("company-syntcl.el"))
-;;     :custom
-;;     (company-syntcl-dir "~/custom/TclComplete")
-;;     :config
-;;     (defun company-syntcl--annotation (_) nil)))
 
 ;;;; ICL
 
