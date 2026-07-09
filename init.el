@@ -833,9 +833,8 @@ current window."
              (message (current-kill 0)))
     (error "Buffer not visiting a file")))
 
-(defun $correct-file-path (file &optional abs-path)
-  "If file is in a work disk, get the absolute path.
-If INVERT, do the opposite of the normal behavior."
+(defun $correct-file-path (file &optional relative)
+  "get absolute path to file. in RELATIVE, get relative path."
   (let* ((remote (file-remote-p file))
          (home (expand-file-name
                 (concat remote "~")))
@@ -845,7 +844,9 @@ If INVERT, do the opposite of the normal behavior."
                     prefix
                     (file-truename prefix)
                     file)))
-    (file-truename file)))
+    (if relative
+        file
+      (file-truename file))))
 
 ($leader-set-key
   "TAB" '$alternate-buffer
