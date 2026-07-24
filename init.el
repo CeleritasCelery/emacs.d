@@ -3484,7 +3484,7 @@ work, so I copy links and paste them into chrome."
 
 (add-hook 'org-mode-hook
           (defun $enable-company-spell ()
-            (setq-local company-backends '(company-capf (company-ispell company-dabbrev)))
+            (setq-local company-backends '(company-capf company-ispell))
             (company-mode)))
 
 (use-package org-variable-pitch
