@@ -1426,13 +1426,7 @@ If ARG is zero, delete current line but exclude the trailing newline."
     "e" #'chatgpt-shell))
 
 (use-package claude-code
-  :ensure (:host github :repo "stevemolitor/claude-code.el" :files ("claude-code.el") :depth 1)
-  :init
-  ($leader-set-key "a" 'claude-code-transient)
-
-  (general-def "C-c a" 'claude-code-transient)
-  :config
-  (claude-code-mode))
+  :ensure (:host github :repo "stevemolitor/claude-code.el" :files ("claude-code.el") :depth 1))
 
 (use-package acp
   :ensure (:host github :repo "xenodium/acp.el"))
