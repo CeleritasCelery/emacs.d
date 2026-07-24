@@ -4046,6 +4046,18 @@ prompt in shell mode"
   :init
   (setq tcl-proc-list '("proc" "method" "class" "namespace" "iProc" "iTopProc" "tepam::procedure")))
 
+(setq $string-interpolation-keywords
+      `((,(rx (not (in "\\")) (group-n 1 "$" (opt "{")) (group-n 2 (1+ (any alnum "_"))) (group-n 3 (opt "}")))
+         (1 (when (not (nth 4 (syntax-ppss)))
+              'default)
+            prepend)
+         (2 (when (not (nth 4 (syntax-ppss)))
+              font-lock-variable-name-face)
+            prepend)
+         (3 (when (not (nth 4 (syntax-ppss)))
+              'default)
+            prepend))))
+
 (with-eval-after-load 'tcl
   (add-to-list 'tcl-keyword-list "iProc")
   (add-to-list 'tcl-keyword-list "iTopProc")
