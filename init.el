@@ -1447,6 +1447,16 @@ If ARG is zero, delete current line but exclude the trailing newline."
   (setq agent-shell-context-sources '(region error))
   (setq agent-shell-permission-responder-function #'agent-shell-permission-allow-always))
 
+(use-package agent-shell-dashboard
+  :ensure (:host github :repo "wandersoncferreira/agent-shell-dashboard")
+  :after agent-shell
+  :commands (agent-shell-dashboard)
+  :config
+  (setq agent-shell-dashboard-path-width 50)
+  ;; Optional: open it on startup
+  ;; (setq initial-buffer-choice #'agent-shell-dashboard)
+  )
+
 (use-package agent-shell-attention
   :ensure (:host github :repo "ultronozm/agent-shell-attention.el")
   :after agent-shell
