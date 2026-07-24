@@ -3790,6 +3790,9 @@ prompt in shell mode"
   (dolist (fn '("when-let" "when-let*" "if-let" "if-let*" "-let" "-let*"))
     (add-to-list 'lisp-extra-font-lock-let-functions fn)))
 
+(use-package explain-pause-mode
+  :ensure (:host github :repo "lastquestion/explain-pause-mode"))
+
 (use-package macrostep
   :init
   (defhydra macrostep (:exit nil :foreign-keys run)
