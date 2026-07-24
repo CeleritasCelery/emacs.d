@@ -5,4 +5,5 @@ elpa/
 /stash/
 /eln-cache/
 /tree-sitter/
+/site
 .aider*
