@@ -1433,13 +1433,17 @@ If ARG is zero, delete current line but exclude the trailing newline."
 
 (use-package agent-shell
   :ensure (:host github :repo "xenodium/agent-shell")
-  :general (agent-shell-mode-map
-            "TAB"  (lambda () (interactive)
-                       (agent-shell-ui--toggle-fragment-at-point)))
+  :bind (("C-e" . agent-shell))
+  :general
+  (:states 'normal :keymaps 'agent-shell-mode-map
+   "TAB" (lambda () (interactive) (agent-shell-ui--toggle-fragment-at-point))
+   "!" 'agent-shell-insert-shell-command-output
+   "@" 'agent-shell-insert-file)
   :config
-  (setq agent-shell-opencode-default-model-id "Gemini 2.5 Pro")
   (setq agent-shell-context-sources '(region error))
-  (setq agent-shell-permission-responder-function #'agent-shell-permission-allow-always))
+  (setq agent-shell-preferred-agent-config 'llm-agent)
+  (setq agent-shell-permission-responder-function #'agent-shell-permission-allow-always)
+  ($leader-set-key "as" 'agent-shell-switch-buffer))
 
 (use-package agent-shell-dashboard
   :ensure (:host github :repo "wandersoncferreira/agent-shell-dashboard")
