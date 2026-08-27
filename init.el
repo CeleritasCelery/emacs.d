@@ -1399,7 +1399,7 @@ If ARG is zero, delete current line but exclude the trailing newline."
 (general-def input-decode-map
   "C-i" "H-i"
   "C-[" "H-["
-  "C-m" "H-m")
+  "C-m" "S-m")
 (general-def 'normal
   "H-i" 'evil-jump-forward)
 
@@ -1425,35 +1425,91 @@ If ARG is zero, delete current line but exclude the trailing newline."
   ($leader-set-key
     "e" #'chatgpt-shell))
 
-(use-package claude-code
-  :ensure (:host github :repo "stevemolitor/claude-code.el" :files ("claude-code.el") :depth 1))
+(with-eval-after-load 'shell-maker
+  (defun shell-maker--curl-version-supported ()
+  "Return t if curl version is 7.61 or newer, nil otherwise."
+  (let ((curl-version-string (shell-command-to-string (concat shell-maker-curl-executable " --version "))))
+    (when (string-match "\\([0-9]+\\.[0-9]+\\.[0-9]+\\)" curl-version-string)
+      (let ((version (match-string 1 curl-version-string)))
+        (version<= "7.61" version))))))
 
 (use-package acp
   :ensure (:host github :repo "xenodium/acp.el"))
 
 (use-package agent-shell
   :ensure (:host github :repo "xenodium/agent-shell")
-  :bind (("C-e" . agent-shell))
   :general
   (:states 'normal :keymaps 'agent-shell-mode-map
    "TAB" (lambda () (interactive) (agent-shell-ui--toggle-fragment-at-point))
    "!" 'agent-shell-insert-shell-command-output
-   "@" 'agent-shell-insert-file)
+   "@" 'agent-shell-insert-file
+   "C-e" #'agent-shell)
+  (:states '(normal visual motion insert)
+   "C-e" #'agent-shell
+   "S-m" #'$agent-shell-transient)
   :config
+  (transient-define-prefix $agent-shell-transient ()
+    "Agent Shell"
+    [["Agent Shell"
+      ("b" "Switch buffer"  agent-shell-switch-buffer)
+      ("s" "Send region"    agent-shell-send-region)
+      ("S" "Send region to" agent-shell-send-region-to)
+      ("f" "Send file"      agent-shell-send-file)
+      ("F" "Send file to"   agent-shell-send-file-to)
+      ("p" "prompt"         agent-shell-prompt-compose)
+      ("q" "queue"          agent-shell-prompt-queue)
+      ("c" "Claude"         agent-shell-anthropic-start-claude-code)]])
+  (add-hook 'agent-shell-mode-hook
+            (defun $agent-shell-subscribe-to-title-change ()
+              (agent-shell-subscribe-to
+               :shell-buffer (current-buffer)
+               :event 'session-title-changed
+               :on-event (lambda (_event)
+                           ($agent-shell-update-buffer-name)))))
+  (setq agent-shell-activity-group-expand-by-default 'latest)
   (setq agent-shell-context-sources '(region error))
-  (setq agent-shell-preferred-agent-config 'llm-agent)
-  (setq agent-shell-permission-responder-function #'agent-shell-permission-allow-always)
-  ($leader-set-key "as" 'agent-shell-switch-buffer))
+  (setq agent-shell-session-restore-verbosity 'last)
+  (if ($dev-config-p)
+      (setq agent-shell-preferred-agent-config 'llm-agent))
+  (setq agent-shell-permission-responder-function #'$agent-shell-allow-always-except-questions))
+
+(setq agent-shell-status-kind-label-function #'agent-shell--inverse-label-status-kind-label)
+
+;; Exclusion: auto-approve anything that isn't a question.
+;; Keeps allow-always working for Claude Code, Gemini, etc.
+(defun $agent-shell-allow-always-except-questions (permission)
+  (unless (map-nested-elt permission '(:tool-call :raw-input question))
+    (agent-shell-permission-allow-always permission)))
+
+(defun $agent-shell-update-buffer-name ()
+    "Rename the current agent-shell buffer to \"<title> @ <project>\"."
+    (when-let* ((raw-title
+                 (or (map-nested-elt agent-shell--state '(:session :title)) ""))
+                (title
+                 (string-trim
+                  (replace-regexp-in-string "[[:cntrl:]]+" " " raw-title)))
+                ((not (string-empty-p title)))
+                (project (or (agent-shell--project-name) "unknown"))
+                (truncated-title (if (> (length title) 50)
+                                     (concat (substring title 0 50) "…")
+                                   title)))
+      (shell-maker-set-buffer-name (current-buffer)
+                                   (format "%s @ %s" project truncated-title))))
 
 (use-package agent-shell-dashboard
   :ensure (:host github :repo "wandersoncferreira/agent-shell-dashboard")
   :after agent-shell
   :commands (agent-shell-dashboard)
   :config
-  (setq agent-shell-dashboard-path-width 50)
-  ;; Optional: open it on startup
-  ;; (setq initial-buffer-choice #'agent-shell-dashboard)
-  )
+  (setq agent-shell-dashboard-summary-command
+      '("/Users/thinckley/.emacs.d/elpaca/repos/agent-shell-dashboard/summarize.py"))
+  (setq agent-shell-dashboard-path-width 50))
+
+(use-package agent-shell-pet
+  :ensure (:host github :repo "lgmoneda/agent-shell-pet" :files ("*.el" "pets" "renderers"))
+  :init
+  (setq agent-shell-pet-renderer 'macos-native
+      agent-shell-pet-size 'medium))
 
 (use-package agent-shell-attention
   :ensure (:host github :repo "ultronozm/agent-shell-attention.el")
@@ -1465,10 +1521,10 @@ If ARG is zero, delete current line but exclude the trailing newline."
 
 (use-package agent-shell-tramp
   :ensure (:host github :repo "junyi-hou/agent-shell-tramp")
-  :after agent-shell
-  :config
-  (agent-shell-tramp-mode -1)
-  (agent-shell-tramp-mode 1))
+  :after agent-shell)
+
+(with-eval-after-load 'agent-shell
+  (run-with-timer 1 nil #'agent-shell-tramp-mode))
 
 ;; fix the claude code spinner font
 (set-fontset-font nil ?✶ "DejaVuSansM Nerd Font Mono")
