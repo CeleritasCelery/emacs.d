@@ -11,15 +11,28 @@
     map)
   "Keymap for speed-git-mode.")
 
+(define-prefix-command 'speed-git-commit-prefix)
+(define-key speed-git-commit-prefix (kbd "c") #'speed-git-commit)
+(define-key speed-git-mode-map (kbd "c") #'speed-git-commit-prefix)
+
+(defvar speed-git-commit-mode-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "C-c C-c") #'speed-git-commit-finish)
+    (define-key map (kbd "C-c C-k") #'speed-git-commit-abort)
+    map)
+  "Keymap for `speed-git-commit-mode'.")
+
 (with-eval-after-load 'evil
   (add-hook 'speed-git-mode-hook (lambda () (evil-surround-mode -1)))
+  (evil-set-initial-state 'speed-git-commit-mode 'insert)
   (general-def '(normal visual motion) speed-git-mode-map
     "s" #'speed-git-stage-file-at-point
     "u" #'speed-git-unstage-file-at-point
     "gr" #'speed-git-refresh
     "q" #'kill-current-buffer
     "d" #'speed-git-diff-file-at-point
-    "x" #'speed-git-restore-and-clean))
+    "x" #'speed-git-restore-and-clean
+    "c" #'speed-git-commit-prefix))
 
 
 (define-derived-mode speed-git-mode fundamental-mode "SpeedGit"
@@ -28,6 +41,86 @@
   (setq mode-name "SpeedGit")
   (use-local-map speed-git-mode-map)
   (setq-local buffer-read-only t))
+
+(defvar-local speed-git-commit-status-buffer nil
+  "Speed-git status buffer from which this commit was started.")
+
+(defvar-local speed-git-commit-window nil
+  "Window displaying the current speed-git commit message.")
+
+(defvar-local speed-git-commit-delete-window nil
+  "Non-nil when finishing the commit should delete its window.")
+
+(define-derived-mode speed-git-commit-mode text-mode "SpeedGit-Commit"
+  "Major mode for writing a speed-git commit message."
+  (setq-local header-line-format
+              "Finish with C-c C-c; abort with C-c C-k"))
+
+(defun speed-git-commit ()
+  "Open a buffer in which to write a Git commit message."
+  (interactive)
+  (let ((status-buffer (current-buffer))
+        (directory default-directory)
+        (windows-before (window-list))
+        (commit-buffer (get-buffer-create "*speed-git-commit*")))
+    (with-current-buffer commit-buffer
+      (unless (derived-mode-p 'speed-git-commit-mode)
+        (speed-git-commit-mode))
+      (setq default-directory directory)
+      (setq speed-git-commit-status-buffer status-buffer))
+    (pop-to-buffer commit-buffer)
+    (setq speed-git-commit-window (selected-window))
+    (setq speed-git-commit-delete-window
+          (not (memq speed-git-commit-window windows-before)))
+    (goto-char (point-max))))
+
+(defun speed-git--close-commit-buffer (status-buffer)
+  "Close the commit buffer and return to STATUS-BUFFER.
+Delete the commit window if `speed-git-commit' created it."
+  (let ((commit-buffer (current-buffer))
+        (commit-window speed-git-commit-window)
+        (delete-window-p speed-git-commit-delete-window))
+    (set-buffer-modified-p nil)
+    (kill-buffer commit-buffer)
+    (cond
+     ((and delete-window-p (window-live-p commit-window))
+      (delete-window commit-window))
+     ((buffer-live-p status-buffer)
+      (pop-to-buffer status-buffer)))))
+
+(defun speed-git-commit-finish ()
+  "Commit staged changes using the current buffer as the message."
+  (interactive)
+  (unless (string-match-p "[^[:space:]]"
+                          (buffer-substring-no-properties
+                           (point-min) (point-max)))
+    (user-error "Commit message cannot be empty"))
+  (let ((status-buffer speed-git-commit-status-buffer)
+        (output-buffer (get-buffer-create "*speed-git-commit-output*")))
+    (with-current-buffer output-buffer
+      (erase-buffer))
+    (let ((exit-code
+           (process-file
+            "git" nil output-buffer nil
+            "commit" "-m"
+            (buffer-substring-no-properties (point-min) (point-max)))))
+      (if (zerop exit-code)
+          (progn
+            (when (buffer-live-p status-buffer)
+              (with-current-buffer status-buffer
+                (speed-git-refresh)))
+            (speed-git--close-commit-buffer status-buffer)
+            (kill-buffer output-buffer)
+            (message "Git commit created"))
+        (display-buffer output-buffer)
+        (user-error "Git commit failed; see %s"
+                    (buffer-name output-buffer))))))
+
+(defun speed-git-commit-abort ()
+  "Abort editing the current speed-git commit message."
+  (interactive)
+  (speed-git--close-commit-buffer speed-git-commit-status-buffer)
+  (message "Git commit aborted"))
 
 (defun speed-git-get-filename-at-point ()
   "Extracts the status and filename from the current line in a git status buffer.
@@ -49,8 +142,11 @@ STATUS is a string like \"deleted:\", \"modified:\", etc., or \"untracked\" for 
       (user-error "no file at point found")))))
 
 (defun speed-git-run-git-command (command args)
-  "Runs a git command and refreshes the speed-git buffer."
-  (let ((git-command (mapconcat 'identity (cons "git" (cons command args)) " ")))
+  "Run git COMMAND with ARGS."
+  (let ((git-command
+         (mapconcat #'shell-quote-argument
+                    (cons "git" (cons command args))
+                    " ")))
     (unless default-directory
       (error "Not in a git repository"))
     (shell-command git-command)))
@@ -133,7 +229,7 @@ Uses 'git rm' for deleted files."
       (message "No files found at point or in region."))))
 
 (defun speed-git-diff-file-at-point ()
-  "Runs git diff on the file at point."
+  "Show staged and unstaged changes for the file at point."
   (interactive)
   (let ((file-infos (speed-git-get-file-infos-in-selection))
         (had-region (use-region-p)))
@@ -142,7 +238,10 @@ Uses 'git rm' for deleted files."
           (dolist (file-info file-infos)
             (let ((filename (cadr file-info)))
               (message "Displaying git diff for %s..." filename)
-              (let* ((diff-output (shell-command-to-string (format "git diff %s" filename)))
+              (let* ((diff-output
+                      (shell-command-to-string
+                       (format "git diff HEAD -- %s"
+                               (shell-quote-argument filename))))
                      (output-buffer (get-buffer-create "*speed-git-diff*")))
                 (with-current-buffer output-buffer
                   (erase-buffer)
@@ -154,7 +253,8 @@ Uses 'git rm' for deleted files."
       (message "No files found at point or in region."))))
 
 (defun speed-git-restore-and-clean ()
-  "Restores modified files and deletes untracked files at point or in region."
+  "Discard tracked changes and delete untracked files at point or in region.
+For tracked files, restore both staged and unstaged changes from HEAD."
   (interactive)
   (let ((file-infos (speed-git-get-file-infos-in-selection))
         (had-region (use-region-p)))
@@ -168,19 +268,19 @@ Uses 'git rm' for deleted files."
                ((or (string= status "untracked")
                     (string= status "??"))
                 (message "Deleting untracked file %s..." filename)
-                (delete-file filename)
+                (if (file-directory-p filename)
+                    (delete-directory filename t)
+                  (delete-file filename))
                 (message "Deleted %s." filename))
-               ;; Modified files - restore them
-               ((or (string= status "modified:")
-                    (string= status " M")
-                    (string= status "both modified:"))
-                (message "Restoring modified file %s..." filename)
-                (speed-git-run-git-command "restore" (list filename))
-                (message "Restored %s." filename))
-               ;; Other statuses - skip with message
+               ;; Restore tracked files in both the index and working tree.
                (t
-                (message "Skipping %s (status: %s)" filename status)))))
-          (when had-region (deactivate-mark)))
+                (message "Restoring tracked file %s..." filename)
+                (speed-git-run-git-command
+                 "restore"
+                 (list "--source=HEAD" "--staged" "--worktree" "--" filename))
+                (message "Restored %s." filename)))))
+          (when had-region (deactivate-mark))
+          (speed-git-refresh))
       (message "No files found at point or in region."))))
 
 (defun speed-git-status ()
