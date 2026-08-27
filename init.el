@@ -134,6 +134,8 @@
 
 (setq initial-major-mode 'fundamental-mode)
 
+(setq $default-remote "pd2")
+
 ;;;; Environment
 (push "~/bin" exec-path)
 (push "~/.local/bin" exec-path)
@@ -1569,7 +1571,7 @@ If ARG is zero, delete current line but exclude the trailing newline."
    :name "change_directory"                    ; javascript-style snake_case name
    :function (lambda (directory) (cd (if (or (string-prefix-p "/" directory)
                                          (string-prefix-p "~" directory))
-                                     (concat "/-:server:" directory)
+                                     (concat "/-:" $default-remote ":" directory)
                                    directory)))
    :description "Change the current directory (i.e. cd)"
    :args (list '(:name "directory"
@@ -1788,7 +1790,9 @@ If ARG is zero, delete current line but exclude the trailing newline."
 (use-package msgpack)
 
 (use-package tramp-rpc
-  :ensure (:host github :repo "ArthurHeymans/emacs-tramp-rpc"))
+  :ensure (:host github :repo "ArthurHeymans/emacs-tramp-rpc")
+  :config
+  (setq tramp-rpc-deploy-git-build-policy 'build))
 
 (with-eval-after-load 'tramp
   (defun tramp-recentf-exclude-predicate (_name)
@@ -2150,22 +2154,25 @@ This includes remote paths and enviroment variables."
   (unless (file-directory-p file)
     (concat (file-name-nondirectory file) "\\_>")))
 
+(defun $find-file-maybe-remote (path)
+  (when (or (string-prefix-p "/proj" path)
+            (string-prefix-p "/tools_" path)
+            (string-prefix-p "/vendor_ip" path))
+    (setq path (concat "/-:" $default-remote ":" path)))
+  (find-file path))
+
 (defun $open-file-in-clipboard ()
   "Open the file name in the clipboard"
   (interactive)
   (if-let ((path ($--get-file-from-clipboard)))
-      (progn (when (or (string-prefix-p "/proj" path)
-                       (string-prefix-p "/tools_" path)
-                       (string-prefix-p "/vendor_ip" path))
-               (setq path (concat "/-:server:" path)))
-             (find-file path))
+      ($find-file-maybe-remote path)
     (message "no path found in clipboard")))
 
 (defun $open-dir-in-clipboard ()
   "Open the directory name in the clipboard"
   (interactive)
   (if-let ((path ($--get-file-from-clipboard)))
-      (find-file (file-name-directory path))
+      ($find-file-maybe-remote (file-name-directory path))
     (message "no path found in clipboard")))
 
 (defun $--get-file-from-clipboard ()
@@ -2250,7 +2257,7 @@ This includes remote paths and enviroment variables."
 (defun $change-model ()
   "Open a model in workspace"
   (interactive)
-  (let ((default-directory (if ($dev-config-p) "/-:server:~/workspace/" "~/"))
+  (let ((default-directory (if ($dev-config-p) (format "/-:%s:~/workspace/" $default-remote) "~/"))
         (major-mode 'fundamental-mode))
     (counsel-find-file)))
 
@@ -2474,6 +2481,15 @@ This includes remote paths and enviroment variables."
 
 (use-package magit-boost
   :ensure (:host github :repo "jeremy-compostella/magit-boost"))
+
+(defun $git-status ()
+   (interactive)
+   (if (file-remote-p default-directory)
+       (speed-git-status)
+     (magit-status)))
+
+(with-eval-after-load 'magit
+  (general-define-key "C-x g" #'$git-status))
 
 (use-package forge
   :demand t
