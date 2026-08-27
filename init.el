@@ -2671,11 +2671,23 @@ _p_rev       _u_pper              _=_: upper/lower       _r_esolve
   (comint-input-ring-size 1000)
   (comint-scroll-to-bottom-on-input t)
   (comint-process-echoes t)
-  (comint-prompt-read-only t)
-  :config
-  (add-hook 'compilation-filter-hook #'ansi-color-compilation-filter))
+  (comint-prompt-read-only t))
 
-(use-package xterm-color)
+(use-package ansi-color
+  :ensure nil
+  :init
+  (setq ansi-color-for-compilation-mode nil)
+  :hook
+  (compilation-filter . ansi-color-compilation-filter))
+
+(use-package xterm-color
+  :demand t
+  :after compile
+  :init
+  (setq compilation-environment '("TERM=xterm-256color"))
+  :config
+  (define-advice compilation-filter (:around (f proc string) xterm-color)
+    (funcall f proc (xterm-color-filter string))))
 
 (use-package vterm
   :config
@@ -2945,7 +2957,7 @@ Display progress in the minibuffer instead."
          (parts (split-string-shell-command cmd))
          (final-cmd (mapconcat 'identity (-drop-while env-var? parts) " "))
          (compilation-environment (append (-take-while env-var? parts)
-                                          (list (concat "MODEL_ROOT=" model-root))))
+                                          (list (concat "MODEL_ROOT=" model-root) "TERM=xterm-256color")))
          (compilation-buffer-name-function (lambda (_mode) buffer-name)))
     (compile final-cmd comint)))
 
