@@ -3746,7 +3746,7 @@ prompt in shell mode"
         (verilog "https://github.com/gmlarumbe/tree-sitter-systemverilog")
         (yaml "https://github.com/ikatyang/tree-sitter-yaml" "v0.5.0")))
 
-(add-to-list 'auto-mode-alist '("\\.yml\\'" . yaml-ts-mode))
+(add-to-list 'auto-mode-alist (cons (rx "." (or "yml" "yaml") eos ) 'yaml-ts-mode))
 
 ;;;; elisp
 
