@@ -1460,6 +1460,9 @@ If ARG is zero, delete current line but exclude the trailing newline."
       ("F" "Send file to"   agent-shell-send-file-to)
       ("p" "prompt"         agent-shell-prompt-compose)
       ("q" "queue"          agent-shell-prompt-queue)
+      ("r" "reload"         agent-shell-reload)
+      ("R" "restart"        agent-shell-restart)
+      ("u" "Cursor"         agent-shell-cursor-start-agent)
       ("c" "Claude"         agent-shell-anthropic-start-claude-code)]])
   (add-hook 'agent-shell-mode-hook
             (defun $agent-shell-subscribe-to-title-change ()
