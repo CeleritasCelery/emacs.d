@@ -470,7 +470,7 @@
         counsel-bookmark-avoid-dired t)
   :config
   ;; adding --search-zip can cause the PCRE engine to hit it's line limit. add `-- -z` to search zip files
-  (setq counsel-rg-base-command (append counsel-rg-base-command '("--max-columns-preview")))
+  (setq counsel-rg-base-command (append counsel-rg-base-command '("--max-columns-preview" "--no-git-blame")))
   (ivy-configure 'counsel-company
     :display-fn 'ivy-display-function-overlay)
   (setq ivy-initial-inputs-alist nil))
