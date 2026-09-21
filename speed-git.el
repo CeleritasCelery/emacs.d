@@ -1,5 +1,11 @@
 ;;; -*- lexical-binding: t; -*-
 
+(require 'ansi-color)
+
+(defgroup speed-git nil
+  "Quick git status buffer."
+  :group 'tools)
+
 (defvar speed-git-mode-map
   (let ((map (make-sparse-keymap)))
     (define-key map (kbd "s") 'speed-git-stage-file-at-point)
@@ -228,27 +234,85 @@ Uses 'git rm' for deleted files."
           (when had-region (deactivate-mark)))
       (message "No files found at point or in region."))))
 
+(defcustom speed-git-use-difftastic t
+  "When non-nil, render diffs with difftastic if its binary can be found.
+Falls back to plain `git diff' output in `diff-mode' otherwise."
+  :type 'boolean
+  :group 'speed-git)
+
+(defcustom speed-git-difftastic-executable "difft"
+  "Name or absolute path of the difftastic binary.
+Resolved on the remote host when the repository is remote, where the
+non-interactive PATH is often thin; set an absolute path per host with
+connection-local variables if the bare name is not found."
+  :type 'string
+  :group 'speed-git)
+
+(define-derived-mode speed-git-diff-mode special-mode "SpeedGit-Diff"
+  "Major mode for difftastic output in speed-git.")
+
+(defun speed-git--difftastic-executable ()
+  "Return difftastic's path as seen from `default-directory', or nil."
+  (when speed-git-use-difftastic
+    (let ((found (executable-find speed-git-difftastic-executable
+                                  (file-remote-p default-directory))))
+      (and found (file-local-name found)))))
+
+(defun speed-git--diff-width ()
+  "Column width to request from difftastic."
+  (max 80 (- (frame-width) 2)))
+
+(defun speed-git--diff-buffer (filename)
+  "Return a buffer showing the diff of FILENAME against HEAD."
+  (let* ((dir default-directory)
+         (difft (speed-git--difftastic-executable))
+         (process-environment
+          (if difft
+              (cons (format "GIT_EXTERNAL_DIFF=%s --color always --width %d"
+                            (shell-quote-argument difft)
+                            (speed-git--diff-width))
+                    process-environment)
+            process-environment))
+         (buffer (get-buffer-create "*speed-git-diff*")))
+    (with-current-buffer buffer
+      (let ((inhibit-read-only t)
+            (default-directory dir))
+        (erase-buffer)
+        (process-file "git" nil t nil "diff" "HEAD" "--" filename)
+        (if difft
+            (progn
+              (ansi-color-apply-on-region (point-min) (point-max))
+              (speed-git-diff-mode))
+          (diff-mode)))
+      (setq default-directory dir)
+      (goto-char (point-min)))
+    buffer))
+
+(defun speed-git-toggle-difftastic ()
+  "Toggle difftastic rendering of speed-git diffs."
+  (interactive)
+  (setq speed-git-use-difftastic (not speed-git-use-difftastic))
+  (message "speed-git difftastic %s"
+           (if speed-git-use-difftastic "enabled" "disabled")))
+
 (defun speed-git-diff-file-at-point ()
-  "Show staged and unstaged changes for the file at point."
+  "Show staged and unstaged changes for the file at point.
+Untracked files have no diff, so visit them instead."
   (interactive)
   (let ((file-infos (speed-git-get-file-infos-in-selection))
         (had-region (use-region-p)))
     (if file-infos
         (progn
           (dolist (file-info file-infos)
-            (let ((filename (cadr file-info)))
+            (let ((status (car file-info))
+                  (filename (cadr file-info)))
+             (if (or (string= status "untracked")
+                     (string= status "??"))
+                 (progn
+                   (message "Opening untracked file %s..." filename)
+                   (pop-to-buffer (find-file-noselect (expand-file-name filename))))
               (message "Displaying git diff for %s..." filename)
-              (let* ((diff-output
-                      (shell-command-to-string
-                       (format "git diff HEAD -- %s"
-                               (shell-quote-argument filename))))
-                     (output-buffer (get-buffer-create "*speed-git-diff*")))
-                (with-current-buffer output-buffer
-                  (erase-buffer)
-                  (insert diff-output)
-                  (goto-char (point-min))
-                  (diff-mode))
-                (pop-to-buffer output-buffer))))
+              (pop-to-buffer (speed-git--diff-buffer filename)))))
           (when had-region (deactivate-mark)))
       (message "No files found at point or in region."))))
 
