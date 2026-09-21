@@ -2260,15 +2260,19 @@ This includes remote paths and enviroment variables."
 (defun $change-model ()
   "Open a model in workspace"
   (interactive)
-  (let ((default-directory (if ($dev-config-p) (format "/-:%s:~/workspace/" $default-remote) "~/"))
-        (major-mode 'fundamental-mode))
-    (counsel-find-file)))
+  (let ((dir(if ($dev-config-p)
+                (format "/-:%s:~/workspace/" $default-remote)
+              "~/")))
+    (with-temp-buffer
+      (let ((default-directory dir))
+      (counsel-find-file)))))
 
 (defun $goto-repo ()
   (interactive)
-  (let ((default-directory "~/.emacs.d/elpaca/repos/")
-        (major-mode 'fundamental-mode))
-    (counsel-find-file)))
+  (let ((dir "~/.emacs.d/elpaca/repos/"))
+    (with-temp-buffer
+      (let ((default-directory dir))
+      (counsel-find-file)))))
 
 ($leader-set-key
   "fo" '$open-file-in-clipboard
