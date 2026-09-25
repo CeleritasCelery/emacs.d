@@ -1,6 +1,6 @@
 ;;; -*- lexical-binding: t; -*-
 
-(require 'ansi-color)
+(require 'xterm-color)
 
 (defgroup speed-git nil
   "Quick git status buffer."
@@ -281,7 +281,8 @@ connection-local variables if the bare name is not found."
         (process-file "git" nil t nil "diff" "HEAD" "--" filename)
         (if difft
             (progn
-              (ansi-color-apply-on-region (point-min) (point-max))
+              (let ((buffer-read-only nil))
+                (xterm-color-colorize-buffer))
               (speed-git-diff-mode))
           (diff-mode)))
       (setq default-directory dir)
