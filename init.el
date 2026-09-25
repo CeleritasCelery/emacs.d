@@ -1793,9 +1793,13 @@ If ARG is zero, delete current line but exclude the trailing newline."
 (use-package msgpack)
 
 (use-package tramp-rpc
-  :ensure (:host github :repo "ArthurHeymans/emacs-tramp-rpc")
-  :config
-  (setq tramp-rpc-deploy-git-build-policy 'build))
+  :ensure (:host github :repo "ArthurHeymans/emacs-tramp-rpc"))
+
+;; Increase SSH keepalive tolerance (default: 30s interval, 3 max)
+;; 60s × 10 = connection survives 10 minutes of network issues
+(setq tramp-rpc-call-timeout 120
+      tramp-rpc-server-alive-interval 60
+      tramp-rpc-server-alive-count-max 10)
 
 (with-eval-after-load 'tramp
   (defun tramp-recentf-exclude-predicate (_name)
