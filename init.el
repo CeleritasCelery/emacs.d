@@ -1362,6 +1362,10 @@ current window."
 (setq evil-kill-on-visual-paste nil
       select-enable-primary t)
 
+(setq evil-kill-on-visual-paste nil
+      select-enable-primary nil
+      select-enable-clipboard t)
+
 (fset 'evil-visual-update-x-selection 'ignore)
 
 (set-language-environment "UTF-8")
