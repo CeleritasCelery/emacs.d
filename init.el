@@ -2409,6 +2409,8 @@ This includes remote paths and enviroment variables."
   :init
   (pdf-loader-install))
 
+
+
 ;;;;;;;;
 ;;;; Git
 ;;;;;;;;
@@ -3275,37 +3277,6 @@ access"
 ($leader-local-set-key
   :keymaps 'org-mode-map
   "a" '$org-archive-done-tasks)
-
-(use-package hide-mode-line)
-
-(use-package org-present
-  :init
-  (setq org-present-text-scale 3)
-  :config
-  (add-hook 'org-present-mode-hook
-            (defun $org-present ()
-              (org-present-big)
-              (org-display-inline-images)
-              (org-present-hide-cursor)
-              (org-present-read-only)
-              (git-gutter-mode -1)
-              (evil-mode -1)
-              (hide-mode-line-mode)
-              (show-paren-mode -1)
-              (jinx-mode -1)
-              (hl-line-mode -1)))
-  (add-hook 'org-present-mode-quit-hook
-            (defun $org-present-quit ()
-              (org-present-small)
-              (org-remove-inline-images)
-              (org-present-show-cursor)
-              (org-present-read-write)
-              (hide-mode-line-mode -1)
-              (git-gutter-mode)
-              (show-paren-mode)
-              (evil-mode)
-              (jinx-mode)
-              (hl-line-mode))))
 
 (csetq org-agenda-todo-ignore-scheduled 'future
        org-agenda-tags-todo-honor-ignore-options t
