@@ -75,7 +75,6 @@
 ;;; Emacs Initialization
 
 (setq user-full-name "Troy Hinckley")
-(setenv "LSP_USE_PLISTS" "true")
 
 ;;;; Customization
 
@@ -209,7 +208,7 @@
 (defun $select-popup-window-p (buffer _action)
   (provided-mode-derived-p
    (buffer-local-value 'major-mode (get-buffer buffer))
-   'compilation-mode 'flycheck-error-list-mode))
+   'compilation-mode))
 
 (add-to-list 'display-buffer-alist '($select-popup-window-p $default-display-function))
 
@@ -411,6 +410,18 @@
      ("x" (lambda (x) ($counsel-shell-pop ivy-current-prefix-arg nil x)) "shell")
      ("j" (lambda (x) (let ((default-directory x)) (counsel-git))) "jump"))))
 
+(with-eval-after-load 'counsel
+  ;; Expand dir before passing to locate-dominating-file so tramp/symlink
+  ;; paths resolve correctly.
+  (defun counsel--locate-dominating-file (file &optional dir)
+    "Look up directory hierarchy for FILE, starting in DIR.
+Like `locate-dominating-file', but DIR defaults to
+`default-directory' and the return value is expanded."
+    (and (setq dir (locate-dominating-file
+                    (expand-file-name (or dir default-directory))
+                    file))
+         (expand-file-name dir))))
+
 (defun $ivy-yank (x)
   (kill-new
    (if (consp x)
@@ -480,7 +491,14 @@
         counsel-bookmark-avoid-dired t)
   :config
   ;; adding --search-zip can cause the PCRE engine to hit it's line limit. add `-- -z` to search zip files
-  (setq counsel-rg-base-command (append counsel-rg-base-command '("--max-columns-preview" "--no-git-blame")))
+  (setq counsel-rg-base-command (append counsel-rg-base-command '("--max-columns-preview")))
+  (advice-add 'counsel-rg :around
+              (defun $counsel-rg-add-remote-flags (orig &rest args)
+                (let ((counsel-rg-base-command
+                       (if (file-remote-p default-directory)
+                           (append counsel-rg-base-command '("--no-git-blame"))
+                         counsel-rg-base-command)))
+                  (apply orig args))))
   (ivy-configure 'counsel-company
     :display-fn 'ivy-display-function-overlay)
   (setq ivy-initial-inputs-alist nil))
