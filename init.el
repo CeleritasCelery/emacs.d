@@ -3005,8 +3005,8 @@ Display progress in the minibuffer instead."
          (env-var? (lambda (x) (string-match-p "=" x)))
          (parts (split-string-shell-command cmd))
          (final-cmd (mapconcat 'identity (-drop-while env-var? parts) " "))
-         (compilation-environment (append (-take-while env-var? parts)
-                                          (list (concat "MODEL_ROOT=" model-root) "TERM=xterm-256color")))
+         ;; (compilation-environment (append (-take-while env-var? parts)
+         ;;                                  (list (concat "MODEL_ROOT=" model-root) "TERM=xterm-256color")))
          (compilation-buffer-name-function (lambda (_mode) buffer-name)))
     (compile final-cmd comint)))
 
