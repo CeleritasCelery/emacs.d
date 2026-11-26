@@ -238,6 +238,16 @@
 (defalias 'use-package-normalize/:keys 'use-package-normalize/:general)
 (add-to-list 'use-package-keywords :keys)
 
+(use-package xterm-color
+  :demand t
+  :after compile
+  ;; :init
+  ;; (setq compilation-environment '("TERM=xterm-256color"))
+  :config
+  (define-advice compilation-filter (:around (f proc string) xterm-color)
+    (funcall f proc (xterm-color-filter string))))
+
+
 (use-package no-littering
   :demand t
   :config
@@ -2684,21 +2694,13 @@ _p_rev       _u_pper              _=_: upper/lower       _r_esolve
   (comint-process-echoes t)
   (comint-prompt-read-only t))
 
-(use-package ansi-color
-  :ensure nil
-  :init
-  (setq ansi-color-for-compilation-mode nil)
-  :hook
-  (compilation-filter . ansi-color-compilation-filter))
+;; (use-package ansi-color
+;;   :ensure nil
+;;   :init
+;;   (setq ansi-color-for-compilation-mode nil)
+;;   :hook
+;;   (compilation-filter . ansi-color-compilation-filter))
 
-(use-package xterm-color
-  :demand t
-  :after compile
-  :init
-  (setq compilation-environment '("TERM=xterm-256color"))
-  :config
-  (define-advice compilation-filter (:around (f proc string) xterm-color)
-    (funcall f proc (xterm-color-filter string))))
 
 (use-package vterm
   :config
