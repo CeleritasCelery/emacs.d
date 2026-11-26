@@ -1441,37 +1441,15 @@ If ARG is zero, delete current line but exclude the trailing newline."
 
 (setq company-frontends '(company-pseudo-tooltip-frontend company-echo-metadata-frontend))
 
-(use-package chatgpt-shell
-  :init
-  (setq chatgpt-shell-system-prompt 2)
-  (when ($dev-config-p)
-    (setq chatgpt-shell-api-url-base (getenv "OPENAI_API_BASE")
-          chatgpt-shell-openai-key ($get-openai-api-key))))
-
-(use-package dall-e-shell
-  :init
-  (setq dall-e-shell-image-output-directory "~/Downloads/dall-e"))
-
-(evil-ex-define-cmd "chat" #'chatgpt-shell)
-(if ($dev-config-p)
-    ($leader-set-key
-      "e" #'gptel)
-  ($leader-set-key
-    "e" #'chatgpt-shell))
-
-(with-eval-after-load 'shell-maker
-  (defun shell-maker--curl-version-supported ()
-  "Return t if curl version is 7.61 or newer, nil otherwise."
-  (let ((curl-version-string (shell-command-to-string (concat shell-maker-curl-executable " --version "))))
-    (when (string-match "\\([0-9]+\\.[0-9]+\\.[0-9]+\\)" curl-version-string)
-      (let ((version (match-string 1 curl-version-string)))
-        (version<= "7.61" version))))))
+($leader-set-key
+  "e" #'gptel)
 
 (use-package acp
   :ensure (:host github :repo "xenodium/acp.el"))
 
 (use-package agent-shell
   :ensure (:host github :repo "xenodium/agent-shell")
+  :hook (agent-shell-mode . $disable-hl-line-local)
   :general
   (:states 'normal :keymaps 'agent-shell-mode-map
    "TAB" (lambda () (interactive) (agent-shell-ui--toggle-fragment-at-point))
