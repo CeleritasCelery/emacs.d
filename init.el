@@ -787,7 +787,7 @@ Text Scale
      'local-map mode-line-coding-system-map))
   (doom-modeline-def-modeline 'custom
     '(bar workspace-name window-number modals matches buffer-info remote-host buffer-position selection-info)
-    '(objed-state misc-info debug lsp minor-modes buffer-encoding-simple major-mode process vcs))
+    '(objed-state misc-info debug minor-modes buffer-encoding-simple major-mode process vcs))
   (add-hook 'doom-modeline-mode-hook
             (defun $custom-doom-modeline ()
               (doom-modeline-set-modeline 'custom 'default)))
@@ -1654,27 +1654,6 @@ If ARG is zero, delete current line but exclude the trailing newline."
   "C-n" 'next-complete-history-element
   "C-p" 'previous-complete-history-element)
 
-(use-package lsp-mode
-  :custom
-  (lsp-keymap-prefix "C-l")
-  (read-process-output-max (* 1024 1024) "needed for better performace")
-  :general
-  ('normal "C-." 'lsp-execute-code-action)
-  (lsp-mode-map "C-." 'lsp-execute-code-action
-                "C-l f" 'lsp-ivy-workspace-symbol))
-
-(use-package lsp-ui
-  :custom
-  (lsp-idle-delay 1.0)
-  (lsp-ui-sideline-show-code-actions t)
-  (lsp-ui-sideline-update-mode 'point)
-  (lsp-ui-doc-show-with-mouse t))
-
-(advice-add #'lsp-execute-code-action :after
-            (defun $evil-normal-state-advice (&rest _)
-              (evil-normal-state)))
-
-(use-package lsp-ivy)
 
 ($leader-set-key
   "n" '(:ignore t :wk "narrow")
@@ -3678,25 +3657,6 @@ work, so I copy links and paste them into chrome."
 
 (add-hook 'after-save-hook 'executable-make-buffer-file-executable-if-script-p)
 
-(use-package flycheck
-  :init
-  ($leader-set-key
-    "tf" 'flycheck-mode)
-  :general
-  (:keymaps 'flycheck-error-list-mode-map
-   "q" 'quit-window))
-
-(defhydra $flycheck (:exit nil)
-  "navigate by flycheck errors"
-  ("n" flycheck-next-error "next")
-  ("p" flycheck-previous-error "prev")
-  ("N" flycheck-previous-error "prev")
-  ("e" flycheck-list-errors "list" :exit t))
-
-($leader-set-key
-  "l" '$flycheck/body)
-
-(csetq flycheck-shellcheck-excluded-warnings '("SC2086" "SC2046"))
 
 (use-package company
   :general
@@ -3950,35 +3910,13 @@ prompt in shell mode"
   :init
   (setq blacken-line-length 'fill))
 
-(use-package live-py-mode
-  :custom
-  (live-py-version $python-executable))
 
 (use-package python
   :ensure nil
   :compdef python-mode
   :company (company-capf company-dabbrev-code)
   :config
-  (add-hook 'python-base-mode-hook #'$lsp-unless-remote)
   (add-to-list 'major-mode-remap-alist '(python-mode . python-ts-mode)))
-
-(defun $lsp-unless-remote ()
-  (if (and buffer-file-name
-           (file-remote-p buffer-file-name))
-      (progn (eldoc-mode -1)
-             (setq-local completion-at-point-functions nil))
-    (lsp)))
-
-(use-package lsp-jedi :demand t :after python)
-(use-package lsp-pyright :demand t :after python)
-
-(setq lsp-pyright-langserver-command "basedpyright") ;; or basedpyright
-(setq lsp-disabled-clients nil)
-;; (setq lsp-disabled-clients '(pyright-tramp))
-
-(setq lsp-pylsp-plugins-flake8-enabled nil
-      lsp-pylsp-plugins-pydocstyle-enabled nil
-      lsp-pylsp-plugins-pyflakes-enabled t)
 
 (defun $python-shell ()
   (interactive)
@@ -3989,23 +3927,13 @@ prompt in shell mode"
 (general-def 'normal python-mode-map "gz" #'$python-shell)
 
 ;;;; Rust
-(setq-default flycheck-rust-crate-type nil)
+
 (use-package rustic
   :general
-  (:definer 'leader :keymaps 'rustic-mode-map
-   "m" 'lsp-rust-analyzer-expand-macro)
   (:states '(normal) :keymaps 'comint-mode-map
    "q" 'quit-window)
-  (:states '(normal) :keymaps 'rustic-mode-map
-   "J" 'lsp-rust-analyzer-join-lines)
   :custom
-  (lsp-rust-analyzer-cargo-watch-command "clippy")
-  (lsp-rust-analyzer-lens-run-enable nil)
-  (lsp-rust-analyzer-lens-debug-enable nil)
-  (lsp-rust-analyzer-proc-macro-enable t)
-  (lsp-rust-clippy-preference "on")
   (rustic-compile-backtrace "1")
-  (lsp-rust-analyzer-diagnostics-disabled ["inactive-code" "incorrect-ident-case"])
   (rustic-cargo-use-last-stored-arguments t)
   (rustic-default-test-arguments "--tests --all-features")
   :config
@@ -4013,12 +3941,7 @@ prompt in shell mode"
   (csetq rustic-ansi-faces (cl-map 'vector (lambda (x) (face-attribute x :foreground)) ansi-color-normal-colors-vector))
   (csetq rustic-clippy-arguments "--all-targets --all-features")
 
-  (remove-hook 'rustic-mode-hook 'rustic-setup-lsp)
-  (add-hook 'rustic-mode-hook #'$rustic-maybe-lsp))
-
-(defun $rustic-maybe-lsp ()
-  (unless (file-remote-p default-directory)
-    (rustic-setup-lsp)))
+)
 
 (evil-initial-state 'rustic-popup-mode 'emacs)
 
@@ -4053,7 +3976,6 @@ prompt in shell mode"
         xref
         capf
         hierarchy
-        lsp
         beautify
         navigation
         template
@@ -4114,7 +4036,7 @@ prompt in shell mode"
 ;;;; TCL
 (use-package tcl-mode
   :ensure nil
-  :gfhook #'$tcl-fix-symbol-def #'flycheck-mode
+  :gfhook #'$tcl-fix-symbol-def
   :mode (rx "." (or "upf" "pdl" "dofile" "do" "tcl" "sdc" "iprocs") eos)
   :company ((company-syntcl company-dabbrev-code) (company-capf company-dabbrev))
   :general
@@ -4122,8 +4044,7 @@ prompt in shell mode"
   (tcl-mode-map "TAB" 'indent-for-tab-command)
   (tcl-mode-map "C-<return>" '$send-command)
   :custom
-  (flycheck-tcl-nagelfar-syntaxdb-file "~/custom/tcl_json_files/TclComplete/syntaxdb_tessent.tcl")
-  (tcl-application "tclsh")
+(tcl-application "tclsh")
   :init
   (setq tcl-proc-list '("proc" "method" "class" "namespace" "iProc" "iTopProc" "tepam::procedure")))
 
@@ -4212,7 +4133,7 @@ prompt in shell mode"
 
 ;;;; JSON
 (use-package json-mode
-  :gfhook 'flycheck-mode 'hs-minor-mode
+  :gfhook 'hs-minor-mode
   :config
   (add-to-list 'hs-special-modes-alist (list 'json-mode (rx (any "{[")) (rx (any "]}")) (rx "/" (any "/*"))))
   (font-lock-add-keywords 'json-mode
