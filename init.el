@@ -1460,6 +1460,9 @@ If ARG is zero, delete current line but exclude the trailing newline."
    "C-e" #'agent-shell
    "S-m" #'$agent-shell-transient)
   :config
+  (setopt agent-shell-busy-submit-default-function
+          #'agent-shell-busy-submit-steer)
+  (setopt agent-shell-show-cost-indicator t)
   (transient-define-prefix $agent-shell-transient ()
     "Agent Shell"
     [["Agent Shell"
@@ -1472,6 +1475,7 @@ If ARG is zero, delete current line but exclude the trailing newline."
       ("q" "queue"          agent-shell-prompt-queue)
       ("r" "reload"         agent-shell-reload)
       ("R" "restart"        agent-shell-restart)
+      ("w" "worktree"       agent-shell-new-worktree-shell)
       ("u" "Cursor"         agent-shell-cursor-start-agent)
       ("c" "Claude"         agent-shell-anthropic-start-claude-code)]])
   (add-hook 'agent-shell-mode-hook
@@ -1496,6 +1500,30 @@ If ARG is zero, delete current line but exclude the trailing newline."
   (unless (map-nested-elt permission '(:tool-call :raw-input question))
     (agent-shell-permission-allow-always permission)))
 
+;; llm-agent sends a "_llm_agent/ping" liveness request while it has
+;; background work. It only needs *a* reply (method-not-found counts as
+;; "client alive"), so answer these silently instead of printing
+;; "Unhandled incoming request" in the shell.
+(defvar $agent-shell-silent-requests '("_llm_agent/ping")
+  "Incoming ACP request methods to answer with -32601 without a warning.")
+
+(defun $agent-shell-silence-requests (orig-fn &rest args)
+  "Answer requests in `$agent-shell-silent-requests' quietly, else call ORIG-FN."
+  (let* ((state (plist-get args :state))
+         (acp-request (plist-get args :acp-request))
+         (method (map-elt acp-request 'method)))
+    (if (member method $agent-shell-silent-requests)
+        (acp-send-response
+         :client (map-elt state :client)
+         :response `((:request-id . ,(map-elt acp-request 'id))
+                     (:error . ,(acp-make-error
+                                 :code -32601
+                                 :message (format "Method not found: %s" method)))))
+      (apply orig-fn args))))
+
+(with-eval-after-load 'agent-shell
+  (advice-add 'agent-shell--on-request :around #'$agent-shell-silence-requests))
+
 (defun $agent-shell-update-buffer-name ()
     "Rename the current agent-shell buffer to \"<title> @ <project>\"."
     (when-let* ((raw-title
@@ -1510,6 +1538,14 @@ If ARG is zero, delete current line but exclude the trailing newline."
                                    title)))
       (shell-maker-set-buffer-name (current-buffer)
                                    (format "%s @ %s" project truncated-title))))
+
+(with-eval-after-load 'shell-maker
+  (defun shell-maker--curl-version-supported ()
+  "Return t if curl version is 7.76 or newer, nil otherwise."
+  (let ((curl-version-string (shell-command-to-string (concat shell-maker-curl-executable " --version "))))
+    (when (string-match "\\([0-9]+\\.[0-9]+\\.[0-9]+\\)" curl-version-string)
+      (let ((version (match-string 1 curl-version-string)))
+        (version<= "7.61" version))))))
 
 (use-package agent-shell-dashboard
   :ensure (:host github :repo "wandersoncferreira/agent-shell-dashboard")
@@ -2668,11 +2704,12 @@ _p_rev       _u_pper              _=_: upper/lower       _r_esolve
 ;;   :hook
 ;;   (compilation-filter . ansi-color-compilation-filter))
 
+(defun $disable-hl-line-local ()
+  (setq-local global-hl-line-mode nil))
 
 (use-package vterm
   :config
-  (add-hook 'vterm-mode-hook (defun $disable-hl-line-local ()
-                               (hl-line-mode -1))))
+  (add-hook 'vterm-mode-hook #'$disable-hl-line-local))
 (use-package eat)
 
 (defun $xterm-colorize-buffer ()
