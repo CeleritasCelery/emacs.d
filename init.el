@@ -1572,10 +1572,10 @@ If ARG is zero, delete current line but exclude the trailing newline."
 
 (use-package agent-shell-tramp
   :ensure (:host github :repo "junyi-hou/agent-shell-tramp")
-  :after agent-shell)
-
-(with-eval-after-load 'agent-shell
-  (run-with-timer 1 nil #'agent-shell-tramp-mode))
+  :demand t
+  :after (agent-shell tramp-rpc)
+  :config
+  (agent-shell-tramp-mode 1))
 
 ;; fix the claude code spinner font
 (set-fontset-font nil ?✶ "DejaVuSansM Nerd Font Mono")
@@ -1804,13 +1804,13 @@ If ARG is zero, delete current line but exclude the trailing newline."
 (use-package msgpack)
 
 (use-package tramp-rpc
-  :ensure (:host github :repo "ArthurHeymans/emacs-tramp-rpc"))
+  :ensure (:host github :repo "ArthurHeymans/emacs-tramp-rpc")
+  :config
+  ;; new test feature
+  (setq tramp-rpc-persist-processes t)
+  (if ($dev-config-p)
+      (setq tramp-rpc-deploy-remote-directory "/localdev/thinckley/tramp-rpc")))
 
-;; Increase SSH keepalive tolerance (default: 30s interval, 3 max)
-;; 60s × 10 = connection survives 10 minutes of network issues
-(setq tramp-rpc-call-timeout 120
-      tramp-rpc-server-alive-interval 60
-      tramp-rpc-server-alive-count-max 10)
 
 (with-eval-after-load 'tramp
   (defun tramp-recentf-exclude-predicate (_name)
