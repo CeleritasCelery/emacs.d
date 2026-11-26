@@ -1711,20 +1711,6 @@ If ARG is zero, delete current line but exclude the trailing newline."
     "ii" 'symbol-overlay-put
     "ic" 'symbol-overlay-remove-all))
 
-(use-package yasnippet
-  :defer 3
-  :general
-  ('yas-minor-mode-map
-   "TAB" nil
-   ;; [(tab)] nil
-   "<tab>" nil
-   "C-c C-s" 'yas-expand)
-  :config
-  (let ((inhibit-message t))
-    (yas-global-mode)))
-
-(use-package yasnippet-snippets
-  :after yasnippet)
 
 (use-package evil-multiedit
   :custom
