@@ -1925,7 +1925,34 @@ NAME must be equal to `tramp-current-connection'."
   (ivy-add-actions '$project-buffers
                    '(("k" ivy--kill-buffer-action "kill")))
   (ivy-add-actions 'ivy-switch-buffer
-                   '(("i" $insert-buffer-file-name "insert file name"))))
+                   '(("i" $insert-buffer-file-name "insert file name")))
+
+  ;; Use delete-region instead of kill-region so minibuffer ops don't
+  ;; pollute the kill ring. Also fix remaps to match delete- commands.
+  (define-key ivy-minibuffer-map [remap backward-kill-word] nil)
+  (define-key ivy-minibuffer-map [remap backward-delete-word] #'ivy-backward-kill-word)
+  (define-key ivy-minibuffer-map [remap kill-whole-line] nil)
+  (define-key ivy-minibuffer-map [remap delete-whole-line] #'ivy-kill-whole-line)
+
+  (defun ivy-kill-whole-line ()
+    "Forward to `kill-whole-line'."
+    (interactive)
+    (delete-region (minibuffer-prompt-end) (line-end-position)))
+
+  (defun ivy-backward-kill-word ()
+    "Forward to `backward-kill-word'."
+    (interactive)
+    (if (and ivy--directory (= (minibuffer-prompt-end) (point)))
+        (progn
+          (ivy--cd (ivy--parent-dir (expand-file-name ivy--directory)))
+          (ivy--exhibit))
+      (ignore-errors
+        (let ((pt (point))
+              (last-command (if (eq last-command 'ivy-backward-kill-word)
+                                'delete-region
+                              last-command)))
+          (forward-word -1)
+          (delete-region pt (point)))))))
 
 ($leader-set-key "bb" 'ivy-switch-buffer)
 
