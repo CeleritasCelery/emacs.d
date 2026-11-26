@@ -11,6 +11,7 @@
     (define-key map (kbd "s") 'speed-git-stage-file-at-point)
     (define-key map (kbd "u") 'speed-git-unstage-file-at-point)
     (define-key map (kbd "d") 'speed-git-diff-file-at-point)
+    (define-key map (kbd "D") 'speed-git-diff-section-at-point)
     (define-key map (kbd "g") 'speed-git-refresh)
     (define-key map (kbd "q") 'kill-current-buffer)
     (define-key map (kbd "x") 'speed-git-restore-and-clean)
@@ -37,6 +38,7 @@
     "gr" #'speed-git-refresh
     "q" #'kill-current-buffer
     "d" #'speed-git-diff-file-at-point
+    "D" #'speed-git-diff-section-at-point
     "x" #'speed-git-restore-and-clean
     "c" #'speed-git-commit-prefix))
 
@@ -295,6 +297,67 @@ connection-local variables if the bare name is not found."
   (setq speed-git-use-difftastic (not speed-git-use-difftastic))
   (message "speed-git difftastic %s"
            (if speed-git-use-difftastic "enabled" "disabled")))
+
+(defun speed-git--section-at-point ()
+  "Return the git status section containing point.
+Returns one of `staged', `unstaged', `untracked', or nil."
+  (save-excursion
+    (let ((section nil))
+      (while (and (not section) (not (bobp)))
+        (beginning-of-line)
+        (cond
+         ((looking-at "Changes to be committed:")
+          (setq section 'staged))
+         ((looking-at "Changes not staged for commit:")
+          (setq section 'unstaged))
+         ((looking-at "Untracked files:")
+          (setq section 'untracked)))
+        (unless section
+          (forward-line -1)))
+      section)))
+
+(defun speed-git--diff-section-buffer (section)
+  "Return a buffer with a diff of all files in SECTION.
+SECTION should be `staged' or `unstaged'."
+  (let* ((dir default-directory)
+         (difft (speed-git--difftastic-executable))
+         (process-environment
+          (if difft
+              (cons (format "GIT_EXTERNAL_DIFF=%s --color always --width %d"
+                            (shell-quote-argument difft)
+                            (speed-git--diff-width))
+                    process-environment)
+            process-environment))
+         (args (pcase section
+                 ('staged   '("diff" "--staged"))
+                 ('unstaged '("diff"))))
+         (buffer (get-buffer-create "*speed-git-diff*")))
+    (with-current-buffer buffer
+      (let ((inhibit-read-only t)
+            (default-directory dir))
+        (erase-buffer)
+        (apply #'process-file "git" nil t nil args)
+        (if difft
+            (progn
+              (let ((buffer-read-only nil))
+                (xterm-color-colorize-buffer))
+              (speed-git-diff-mode))
+          (diff-mode)))
+      (setq default-directory dir)
+      (goto-char (point-min)))
+    buffer))
+
+(defun speed-git-diff-section-at-point ()
+  "Show a difftastic diff of all files in the section at point.
+Uses `git diff --staged' for the staged section and `git diff' for unstaged."
+  (interactive)
+  (let ((section (speed-git--section-at-point)))
+    (pcase section
+      ((or 'staged 'unstaged)
+       (pop-to-buffer (speed-git--diff-section-buffer section)))
+      ('untracked
+       (user-error "No diff available for untracked files"))
+      (_ (user-error "Not in a staged or unstaged section")))))
 
 (defun speed-git-diff-file-at-point ()
   "Show staged and unstaged changes for the file at point.
